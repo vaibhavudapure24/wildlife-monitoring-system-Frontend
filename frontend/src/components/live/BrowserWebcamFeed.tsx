@@ -95,7 +95,8 @@ export function BrowserWebcamFeed({
   const [detectEnabled, setDetectEnabled] = useState(true);
   const [fastMode, setFastMode] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [netState, setNetState] = useState<'LIVE' | 'SYNCING' | 'SLOW'>('SYNCING');
+  const [netState, setNetState] = useState<'LIVE' | 'SYNCING' | 'SLOW' | 'OFFLINE'>('SYNCING');
+  const failStreakRef = useRef(0);
   const [facingMode, setFacingMode] = useState<'user' | 'environment'>(
     () => (localStorage.getItem(PREF_FACING_KEY) as 'user' | 'environment') || 'user'
   );
@@ -376,8 +377,8 @@ export function BrowserWebcamFeed({
       }
 
       inFlightRef.current = true;
-      const maxW = fastMode ? 480 : 640;
-      const jpegQ = fastMode ? 0.65 : 0.78;
+      const maxW = fastMode ? 416 : 640;
+      const jpegQ = fastMode ? 0.62 : 0.78;
       const targetW = Math.min(maxW, vid.videoWidth);
       const targetH = Math.round((vid.videoHeight / vid.videoWidth) * targetW);
       cap.width = targetW;
@@ -423,6 +424,7 @@ export function BrowserWebcamFeed({
         }
 
         if (cancelled) return;
+        failStreakRef.current = 0;
         const dets = Array.isArray(res.detections) ? res.detections : [];
         if (shouldLogDb && dets.length > 0) lastDbLogMsRef.current = t0;
 
@@ -478,10 +480,12 @@ export function BrowserWebcamFeed({
         onDetections(dets, estFps, elapsed);
 
         // Adaptive pacing: fast cadence on quick LAN/local GPU, relaxed on CPU cloud hosts
-        nextDelayMs = elapsed < 350 ? 80 : elapsed < 1000 ? 180 : 300;
+        nextDelayMs = elapsed < 350 ? 80 : elapsed < 1000 ? 180 : 350;
       } catch {
-        setNetState('SLOW');
-        nextDelayMs = 900;
+        // Exponential backoff on 502/503/network failures so rebooting containers aren't hammered
+        failStreakRef.current = Math.min(failStreakRef.current + 1, 5);
+        setNetState(failStreakRef.current >= 2 ? 'OFFLINE' : 'SLOW');
+        nextDelayMs = Math.min(12000, 1500 * Math.pow(2, failStreakRef.current - 1));
       } finally {
         controller = null;
         inFlightRef.current = false;
@@ -563,8 +567,16 @@ export function BrowserWebcamFeed({
 
         {active && (
           <div className="absolute top-2 left-2 right-2 flex flex-wrap items-center gap-1.5 pointer-events-none">
-            <Badge className="bg-emerald-600/90 text-white text-[10px] gap-1">
-              <ShieldCheck className="h-3 w-3" /> {netState}
+            <Badge
+              className={`text-white text-[10px] gap-1 ${
+                netState === 'OFFLINE'
+                  ? 'bg-rose-600/90'
+                  : netState === 'SLOW'
+                    ? 'bg-amber-600/90'
+                    : 'bg-emerald-600/90'
+              }`}
+            >
+              <ShieldCheck className="h-3 w-3" /> {netState === 'OFFLINE' ? 'BACKEND REBOOTING' : netState}
             </Badge>
             <Badge variant="outline" className="bg-black/75 text-[10px] font-mono-tech">
               {detectEnabled
@@ -618,9 +630,9 @@ export function BrowserWebcamFeed({
           size="sm"
           variant="outline"
           onClick={() => setFastMode((f) => !f)}
-          title="Fast mode sends 480px JPEGs for lower latency on hosted CPU servers"
+          title="Fast mode sends 416px JPEGs for lower RAM & latency on hosted CPU servers"
         >
-          {fastMode ? 'Fast 480p' : 'HQ 640p'}
+          {fastMode ? 'Fast 416p' : 'HQ 640p'}
         </Button>
 
         <Button type="button" size="sm" variant="outline" onClick={handleFlipFacing}>

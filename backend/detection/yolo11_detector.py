@@ -54,18 +54,28 @@ class YOLO11Detector(BaseDetector):
 
         conf = confidence_threshold if confidence_threshold is not None else self.confidence_threshold
         is_cuda = str(self.torch_device).startswith("cuda")
+        cpu_imgsz = int(os.getenv("DETECTION__IMGSZ", "416"))
         predict_kwargs = {
             "source": frame,
             "conf": conf,
             "iou": self.iou_threshold,
             "device": str(self.torch_device),
+            "imgsz": 640 if is_cuda else cpu_imgsz,
             "verbose": False,
         }
         if is_cuda and self.half_precision:
             predict_kwargs["half"] = True
 
         try:
-            results = self.model.predict(**predict_kwargs)
+            import torch
+
+            if not is_cuda:
+                try:
+                    torch.set_num_threads(1)
+                except Exception:
+                    pass
+            with torch.inference_mode():
+                results = self.model.predict(**predict_kwargs)
         except Exception as exc:
             logger.error(f"YOLO11 inference error: {exc}")
             raise RuntimeError(f"YOLO11 inference failed: {exc}") from exc

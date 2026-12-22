@@ -326,10 +326,27 @@ class CameraPipelineManager:
         anom_cfg = cfg.get("anomaly", {})
 
         self.active_model_type = str(os.getenv("MODEL_TYPE") or os.getenv("DETECTION__MODEL_TYPE") or det_cfg.get("model_type", "yolo11"))
-        raw_model_path = str(os.getenv("MODEL_PATH") or os.getenv("DETECTION__MODEL_PATH") or det_cfg.get("model_path", "models/yolo11n.pt"))
+        explicit_model = os.getenv("MODEL_PATH") or os.getenv("DETECTION__MODEL_PATH")
+        raw_model_path = str(explicit_model or det_cfg.get("model_path", "models/yolo11n.pt"))
+        self.default_device = str(os.getenv("DEVICE") or os.getenv("DETECTION__DEVICE") or det_cfg.get("device", "auto"))
+
+        # Low-RAM cloud safety: when running on CPU without an explicit model env override,
+        # prefer compact yolo11n.pt (5.4 MB) over yolo11m.pt (38.8 MB) to avoid 512 MB OOM crashes.
+        if not explicit_model and "yolo11m" in raw_model_path.lower():
+            try:
+                import torch
+
+                if not torch.cuda.is_available():
+                    nano_path = str(resolve_path("models/yolo11n.pt"))
+                    if os.path.exists(nano_path):
+                        logger.info("CPU-only environment detected without explicit MODEL_PATH; selecting compact yolo11n.pt to save RAM.")
+                        raw_model_path = "models/yolo11n.pt"
+                        self.default_device = "cpu"
+            except Exception:
+                pass
+
         self.active_model_path = str(resolve_path(raw_model_path)) if os.path.exists(str(resolve_path(raw_model_path))) else raw_model_path
         self.default_confidence = float(os.getenv("CONFIDENCE_THRESHOLD") or os.getenv("DETECTION__CONFIDENCE_THRESHOLD") or det_cfg.get("confidence_threshold", 0.35))
-        self.default_device = str(os.getenv("DEVICE") or os.getenv("DETECTION__DEVICE") or det_cfg.get("device", "auto"))
 
         with self._inference_lock:
             self.detector = get_detector(

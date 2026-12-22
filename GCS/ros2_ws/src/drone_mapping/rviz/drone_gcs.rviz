@@ -1,0 +1,44 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+  - Class: rviz_common/Views
+    Name: Views
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Enabled: true
+      Name: Grid
+    - Class: rviz_default_plugins/TF
+      Enabled: true
+      Name: TF
+    - Class: rviz_default_plugins/RobotModel
+      Description Topic:
+        Value: /robot_description
+      Enabled: true
+      Name: Wildlife UAV
+    - Class: rviz_default_plugins/Path
+      Color: 16; 185; 129
+      Enabled: true
+      Name: Flight Trajectory
+      Topic:
+        Value: /drone/flight_path
+    - Class: rviz_default_plugins/MarkerArray
+      Enabled: true
+      Name: Wildlife Detections
+      Topic:
+        Value: /wildlife/detection_markers
+    - Class: rviz_default_plugins/MarkerArray
+      Enabled: true
+      Name: Home & Camera FOV
+      Topic:
+        Value: /drone/markers
+  Global Options:
+    Background Color: 15; 23; 42
+    Fixed Frame: map
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 45
+      Pitch: 0.65
+      Yaw: 0.75

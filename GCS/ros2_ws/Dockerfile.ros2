@@ -1,0 +1,28 @@
+# ROS 2 Jazzy + Gazebo Harmonic + MAVROS 2 + rosbridge_suite container for Nobara/Fedora/Linux
+FROM osrf/ros:jazzy-desktop-full
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3-pip \
+    python3-colcon-common-extensions \
+    python3-serial \
+    python3-geographiclib \
+    ros-jazzy-mavros \
+    ros-jazzy-mavros-extras \
+    ros-jazzy-rosbridge-server \
+    ros-jazzy-image-transport \
+    ros-jazzy-cv-bridge \
+    ros-jazzy-ros-gz \
+    ros-jazzy-tf2-ros \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /ros2_ws
+COPY src /ros2_ws/src
+
+RUN . /opt/ros/jazzy/setup.sh && \
+    colcon build --symlink-install
+
+EXPOSE 9090 14550/udp
+
+CMD ["/bin/bash", "-c", "source /opt/ros/jazzy/setup.bash && source /ros2_ws/install/setup.bash && ros2 launch wildlife_gcs_bringup gcs_sim.launch.py"]

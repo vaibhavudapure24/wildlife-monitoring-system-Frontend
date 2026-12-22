@@ -1,0 +1,26 @@
+std_msgs/Header header
+string mode                 # SIMULATION | HARDWARE
+bool simulated
+bool connected
+bool armed
+string flight_mode
+string flight_status
+float64 latitude
+float64 longitude
+float64 altitude_m
+float64 relative_alt_m
+float64 ground_speed_mps
+float64 vertical_speed_mps
+float64 heading_deg
+float64 roll_deg
+float64 pitch_deg
+float64 yaw_deg
+uint8 gps_satellites
+uint8 gps_fix_type
+float64 home_latitude
+float64 home_longitude
+float64 distance_from_home_m
+float64 flight_duration_s
+float32 battery_voltage_v
+float32 battery_current_a
+float32 battery_percentage

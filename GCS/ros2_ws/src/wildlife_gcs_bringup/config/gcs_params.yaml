@@ -1,0 +1,9 @@
+/**:
+  ros__parameters:
+    home_latitude: 20.7804738
+    home_longitude: 76.6780264
+    min_altitude_m: 5.0
+    max_altitude_m: 120.0
+    max_distance_home_m: 1500.0
+    low_battery_pct: 30.0
+    critical_battery_pct: 18.0

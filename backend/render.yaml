@@ -1,0 +1,30 @@
+services:
+  - type: web
+    name: wildlife-monitoring-backend
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: starter
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DETECTION__DEVICE
+        value: cpu
+      - key: DETECTION__MODEL_PATH
+        value: models/yolo11n.pt
+      - key: DISABLE_CAMERA_AUTOSTART
+        value: "true"
+      - key: PORT
+        value: "10000"
+      - key: DATABASE_URL
+        sync: false
+      - key: API_SECRET_KEY
+        sync: false
+      - key: JWT_SECRET_KEY
+        sync: false
+      - key: ADMIN_DEFAULT_PASSWORD
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false

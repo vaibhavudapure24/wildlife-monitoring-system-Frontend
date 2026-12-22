@@ -1,0 +1,9 @@
+std_msgs/Header header
+string species
+float32 confidence
+float32[4] bbox_xyxy
+float64 gps_lat
+float64 gps_lon
+float64 gps_alt_m
+string camera_id
+bool simulated

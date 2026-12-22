@@ -1,0 +1,46 @@
+# ==============================================================================
+# AI Wildlife Monitoring System & Drone BMS - Backend Requirements
+# Verified on Python 3.14.4 (Nobara Linux, PyTorch 2.14.0+cu130, GTX 1650)
+# For full Python 3.12 Docker/pinned builds, also see requirements-local.txt.
+# ==============================================================================
+
+# ---- Web / API ----
+fastapi>=0.112.0
+uvicorn[standard]>=0.30.5
+python-multipart>=0.0.9
+pydantic>=2.8.2
+pydantic-settings>=2.4.0
+httpx>=0.27.0
+
+# ---- Computer Vision & AI ----
+# Install PyTorch CUDA wheel matching your GPU driver before installing ultralytics if needed.
+torch>=2.4.0
+torchvision>=0.19.0
+ultralytics>=8.3.0
+opencv-python>=4.10.0
+supervision>=0.22.0
+numpy>=1.26.4
+scikit-learn>=1.5.1
+scipy>=1.13.0
+Pillow>=10.4.0
+
+# ---- Database ----
+SQLAlchemy>=2.0.32
+psycopg2-binary>=2.9.9
+alembic>=1.13.2
+
+# ---- Reports, Notifications & BMS Transports ----
+reportlab>=4.2.2
+paho-mqtt>=2.1.0
+pyserial>=3.5
+pymavlink>=2.4.41
+roslibpy>=1.6.0
+geographiclib>=2.0
+python-dotenv>=1.0.1
+PyYAML>=6.0.2
+pypdf>=4.0.0
+loguru>=0.7.2
+
+# ---- Testing ----
+pytest>=8.3.2
+anyio>=4.0.0

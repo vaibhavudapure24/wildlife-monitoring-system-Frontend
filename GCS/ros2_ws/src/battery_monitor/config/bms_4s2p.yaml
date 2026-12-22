@@ -1,0 +1,12 @@
+battery_monitor_node:
+  ros__parameters:
+    simulation_mode: true
+    serial_port: "/dev/ttyACM0"
+    serial_baud: 115200
+    nominal_voltage_v: 14.4
+    max_voltage_v: 16.8
+    capacity_ah: 10.0
+    energy_wh: 144.0
+    low_battery_pct: 30.0
+    critical_battery_pct: 18.0
+    high_temp_c: 55.0

@@ -1,0 +1,10 @@
+string mission_name
+bool rtl_on_complete
+float64[] latitudes
+float64[] longitudes
+float32[] altitudes_m
+float32[] speeds_mps
+---
+bool accepted
+string message
+uint32 waypoint_count

@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>drone_simulation</name>
+  <version>1.0.0</version>
+  <description>Gazebo Harmonic wildlife reserve SDF world and simulated UAV + wildlife targets for ROS 2 SITL.</description>
+  <maintainer email="vaibhav@example.com">Vaibhav</maintainer>
+  <license>MIT</license>
+
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>ros_gz_sim</exec_depend>
+  <exec_depend>ros_gz_bridge</exec_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>

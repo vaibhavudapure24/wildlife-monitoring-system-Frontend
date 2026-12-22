@@ -1,0 +1,7 @@
+wildlife_detection_node:
+  ros__parameters:
+    backend_detect_url: "http://host.docker.internal:8000/detect"
+    api_key: ""
+    confidence_threshold: 0.35
+    inference_interval_s: 0.5
+    camera_id: "ros2_uav_cam"

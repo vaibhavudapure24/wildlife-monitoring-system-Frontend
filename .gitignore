@@ -1,0 +1,60 @@
+# Python virtualenvs & caches
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*.so
+*.egg-info/
+.pytest_cache/
+build/
+
+# Node / Frontend artifacts
+frontend/node_modules/
+frontend/dist/
+frontend/.vercel/
+frontend/tsconfig.tsbuildinfo
+node_modules/
+dist/
+
+# Secrets & local env files (NEVER commit)
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
+*.pem
+*.key
+
+# Runtime logs, databases, generated inference artifacts & datasets
+logs/
+backend/logs/
+*.log
+*.db
+*.sqlite
+*.sqlite3
+backend/outputs/*
+!backend/outputs/.gitkeep
+backend/data/images/*
+backend/data/videos/*
+
+# Large ML weights (use Git LFS or external model storage if uploading)
+backend/models/*.pt
+!backend/models/yolo11n.pt
+backend/models/detection/*.pt
+!backend/models/detection/.gitkeep
+backend/models/behavior/*.pt
+backend/models/anomaly/*.pt
+backend/models/health/*.pt
+backend/models/classification/*.pt
+
+# Local backups (never commit to GitHub)
+wildlife-monitoring-system-phase1-backup/
+
+# OS files
+.DS_Store
+Thumbs.db

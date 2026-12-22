@@ -1,0 +1,8 @@
+drone_camera_node:
+  ros__parameters:
+    source_type: "usb"    # usb | csi | rtsp | simulation
+    source_uri: "0"
+    fps: 15.0
+    width: 640
+    height: 480
+    snapshot_dir: "/tmp/gcs_snapshots"

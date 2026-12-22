@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>wildlife_detection</name>
+  <version>1.0.0</version>
+  <description>ROS 2 AI wildlife detection bridge reusing existing FastAPI YOLO backend (no duplicate model).</description>
+  <maintainer email="vaibhav@example.com">Vaibhav</maintainer>
+  <license>MIT</license>
+
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>visualization_msgs</exec_depend>
+  <exec_depend>cv_bridge</exec_depend>
+  <exec_depend>wildlife_gcs_msgs</exec_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>

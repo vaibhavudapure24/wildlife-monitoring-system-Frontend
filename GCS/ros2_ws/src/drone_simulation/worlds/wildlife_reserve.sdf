@@ -1,0 +1,48 @@
+<?xml version="1.0" ?>
+<sdf version="1.8">
+  <world name="wildlife_reserve">
+    <physics name="1ms" type="ignored">
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+    </physics>
+    <spherical_coordinates>
+      <surface_model>EARTH_WGS84</surface_model>
+      <latitude_deg>20.7804738</latitude_deg>
+      <longitude_deg>76.6780264</longitude_deg>
+      <elevation>285.0</elevation>
+    </spherical_coordinates>
+    <light type="directional" name="sun">
+      <pose>0 0 30 0 0 0</pose>
+      <diffuse>0.9 0.9 0.85 1</diffuse>
+      <direction>-0.4 0.3 -1.0</direction>
+    </light>
+    <model name="savanna_ground">
+      <static>true</static>
+      <link name="ground_link">
+        <collision name="col"><geometry><plane><normal>0 0 1</normal><size>500 500</size></plane></geometry></collision>
+        <visual name="vis"><geometry><plane><normal>0 0 1</normal><size>500 500</size></plane></geometry>
+          <material><ambient>0.18 0.32 0.16 1</ambient><diffuse>0.22 0.38 0.19 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+    <!-- Simulated wildlife target proxies -->
+    <model name="sim_elephant_alpha">
+      <static>true</static>
+      <pose>18 12 1.2 0 0 0</pose>
+      <link name="body">
+        <visual name="vis"><geometry><box size="3.0 1.4 2.4"/></geometry>
+          <material><ambient>0.45 0.45 0.48 1</ambient></material>
+        </visual>
+      </link>
+    </model>
+    <model name="sim_deer_herd_1">
+      <static>true</static>
+      <pose>-14 20 0.7 0 0 0</pose>
+      <link name="body">
+        <visual name="vis"><geometry><box size="1.4 0.6 1.2"/></geometry>
+          <material><ambient>0.65 0.42 0.22 1</ambient></material>
+        </visual>
+      </link>
+    </model>
+  </world>
+</sdf>

@@ -1,0 +1,27 @@
+Section,Key,Value,Details
+SPECIES_CENSUS,elephant,10,Total unique animals detected
+SPECIES_CENSUS,lion,8,Total unique animals detected
+SPECIES_CENSUS,zebra,8,Total unique animals detected
+HEALTH_SUMMARY,avg_activity,0.68,Aggregate kinematic health index
+HEALTH_SUMMARY,avg_stress,0.11,Aggregate kinematic health index
+HEALTH_SUMMARY,total_distance_m,4250.0,Aggregate kinematic health index
+ALERTS,anomaly_generic,warning,Pytest fence boundary alert
+ALERTS,fence_escape,critical,Test fence breach alert
+ALERTS,anomaly_generic,critical,Over-temperature fault on esp32s3-test-hw: 57.5C
+ALERTS,anomaly_generic,warning,Pytest fence boundary alert
+ALERTS,fence_escape,critical,Test fence breach alert
+ALERTS,anomaly_generic,critical,Over-temperature fault on esp32s3-test-hw: 57.5C
+ALERTS,anomaly_generic,warning,Pytest fence boundary alert
+ALERTS,fence_escape,critical,Test fence breach alert
+ALERTS,anomaly_generic,critical,Over-temperature fault on esp32s3-test-hw: 57.5C
+ALERTS,anomaly_generic,warning,Pytest fence boundary alert
+ALERTS,fence_escape,critical,Test fence breach alert
+ALERTS,battery_otp,critical,Over-temperature fault on esp32s3-test-hw: 57.5C
+ALERTS,geofence_escape,high,Pytest fence boundary alert
+ALERTS,fence_escape,critical,Test fence breach alert
+ALERTS,battery_otp,critical,Over-temperature fault on esp32s3-test-hw: 57.5C
+ALERTS,geofence_escape,high,Pytest fence boundary alert
+ALERTS,fence_escape,critical,Test fence breach alert
+ALERTS,battery_otp,critical,Over-temperature fault on esp32s3-test-hw: 57.5C
+ALERTS,geofence_escape,high,Pytest fence boundary alert
+ALERTS,fence_escape,critical,Test fence breach alert

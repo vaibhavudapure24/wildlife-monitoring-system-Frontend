@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<robot name="wildlife_uav">
+  <link name="base_link">
+    <visual>
+      <geometry><box size="0.48 0.48 0.14"/></geometry>
+      <material name="carbon"><color rgba="0.15 0.18 0.22 1.0"/></material>
+    </visual>
+  </link>
+  <link name="camera_optical_frame">
+    <visual>
+      <geometry><cylinder radius="0.04" length="0.08"/></geometry>
+      <material name="lens"><color rgba="0.06 0.72 0.50 1.0"/></material>
+    </visual>
+  </link>
+  <joint name="camera_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="camera_optical_frame"/>
+    <origin xyz="0.12 0.0 -0.08" rpy="0 0.5 0"/>
+  </joint>
+</robot>

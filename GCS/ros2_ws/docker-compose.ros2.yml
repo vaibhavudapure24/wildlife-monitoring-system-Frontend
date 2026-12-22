@@ -1,0 +1,11 @@
+services:
+  ros2-gcs:
+    build:
+      context: .
+      dockerfile: Dockerfile.ros2
+    container_name: wildlife-ros2-gcs
+    network_mode: host
+    environment:
+      - WILDLIFE_BACKEND_DETECT_URL=http://127.0.0.1:8000/detect
+      - API_SECRET_KEY=${API_SECRET_KEY:-}
+    restart: unless-stopped

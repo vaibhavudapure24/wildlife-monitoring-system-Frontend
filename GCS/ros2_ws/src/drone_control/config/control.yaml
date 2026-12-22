@@ -1,0 +1,8 @@
+drone_control_node:
+  ros__parameters:
+    simulation_mode: true
+    hardware_control_enabled: false
+    min_altitude_m: 5.0
+    max_altitude_m: 120.0
+    max_distance_home_m: 1500.0
+    service_timeout_s: 4.0

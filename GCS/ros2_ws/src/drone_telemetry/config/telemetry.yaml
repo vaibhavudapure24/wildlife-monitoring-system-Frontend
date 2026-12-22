@@ -1,0 +1,7 @@
+drone_telemetry_node:
+  ros__parameters:
+    simulation_mode: true
+    publish_rate_hz: 5.0
+    heartbeat_timeout_s: 5.0
+    home_latitude: 20.7804738
+    home_longitude: 76.6780264

@@ -1,0 +1,44 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: wildlife-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DATABASE__NAME:-wildlife_db}
+      POSTGRES_USER: ${DATABASE__USER:-postgres}
+      POSTGRES_PASSWORD: ${DATABASE__PASSWORD:-postgres}
+    ports:
+      - "5432:5432"
+    volumes:
+      - wildlife_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DATABASE__USER:-postgres} -d ${DATABASE__NAME:-wildlife_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: wildlife-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+psycopg2://${DATABASE__USER:-postgres}:${DATABASE__PASSWORD:-postgres}@postgres:5432/${DATABASE__NAME:-wildlife_db}
+      DATABASE__HOST: postgres
+      DATABASE__PORT: 5432
+      DETECTION__DEVICE: cpu
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./outputs:/app/outputs
+      - ./models:/app/models
+      - ./datasets:/app/datasets
+
+volumes:
+  wildlife_pg_data:

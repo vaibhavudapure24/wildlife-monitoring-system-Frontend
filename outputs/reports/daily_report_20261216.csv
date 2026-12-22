@@ -1,0 +1,27 @@
+Section,Key,Value,Details
+SPECIES_CENSUS,elephant,5,Total unique animals detected
+SPECIES_CENSUS,lion,3,Total unique animals detected
+SPECIES_CENSUS,zebra,3,Total unique animals detected
+HEALTH_SUMMARY,avg_activity,0.68,Aggregate kinematic health index
+HEALTH_SUMMARY,avg_stress,0.11,Aggregate kinematic health index
+HEALTH_SUMMARY,total_distance_m,4250.0,Aggregate kinematic health index
+ALERTS,anomaly_generic,warning,Pytest fence boundary alert
+ALERTS,fence_escape,critical,Test fence breach alert
+ALERTS,anomaly_generic,critical,"[INC-20261216-134312-5E1FCE] suspected_animal_attack (zebra, 96%): Close human-animal physical contact/overlap detected across 5 frames (Person #1 interacting aggressively with zebra #2; behavioral indicator requiring verification)."
+ALERTS,anomaly_generic,critical,"[INC-20261216-134312-BC8451] person_approaching_or_chasing (zebra, 83%): Person #1 consistently closing distance toward zebra #2 over 3 frames while animal flees."
+ALERTS,anomaly_generic,warning,"[INC-20261216-134312-43A84E] suspicious_hunting_activity (zebra, 60%): Person #1 consistently closing distance toward zebra #2 over 2 frames while animal flees."
+ALERTS,anomaly_generic,critical,"[INC-20261216-134311-367320] suspected_animal_attack (elephant, 96%): Close human-animal physical contact/overlap detected across 5 frames (Person #32 interacting aggressively with elephant #30; behavioral indicator requiring verification)."
+ALERTS,anomaly_generic,critical,"[INC-20261216-134311-3F0434] crowd_surrounding_animal (elephant, 92%): Multiple humans (2 tracked persons: [31, 32]) surrounding/approaching elephant #30 across 3 frames."
+ALERTS,anomaly_generic,warning,"[INC-20261216-134311-3A9040] crowd_surrounding_animal (elephant, 86%): Multiple humans (2 tracked persons: [31, 32]) surrounding/approaching elephant #30 across 2 frames."
+ALERTS,anomaly_generic,critical,"[INC-20261216-134311-2C1DAC] physical_harm_interaction (zebra, 96%): Close human-animal physical contact/overlap detected across 3 frames (Person #21 interacting aggressively with zebra #20; behavioral indicator requiring verification)."
+ALERTS,anomaly_generic,warning,"[INC-20261216-134311-8EFB23] physical_harm_interaction (zebra, 93%): Close human-animal physical contact/overlap detected across 2 frames (Person #21 interacting aggressively with zebra #20; behavioral indicator requiring verification)."
+ALERTS,anomaly_generic,critical,"[INC-20261216-133518-F0802D] suspected_animal_attack (zebra, 96%): Close human-animal physical contact/overlap detected across 5 frames (Person #1 interacting aggressively with zebra #2; behavioral indicator requiring verification)."
+ALERTS,anomaly_generic,critical,"[INC-20261216-133518-A438EC] person_approaching_or_chasing (zebra, 83%): Person #1 consistently closing distance toward zebra #2 over 3 frames while animal flees."
+ALERTS,anomaly_generic,warning,"[INC-20261216-133518-C3A39A] suspicious_hunting_activity (zebra, 60%): Person #1 consistently closing distance toward zebra #2 over 2 frames while animal flees."
+ALERTS,anomaly_generic,critical,"[INC-20261216-133517-59E4FA] suspected_animal_attack (elephant, 96%): Close human-animal physical contact/overlap detected across 5 frames (Person #32 interacting aggressively with elephant #30; behavioral indicator requiring verification)."
+ALERTS,anomaly_generic,critical,"[INC-20261216-133517-DDFBCA] crowd_surrounding_animal (elephant, 92%): Multiple humans (2 tracked persons: [31, 32]) surrounding/approaching elephant #30 across 3 frames."
+ALERTS,anomaly_generic,warning,"[INC-20261216-133517-DE30AE] crowd_surrounding_animal (elephant, 86%): Multiple humans (2 tracked persons: [31, 32]) surrounding/approaching elephant #30 across 2 frames."
+ALERTS,anomaly_generic,critical,"[INC-20261216-133517-A12FA5] physical_harm_interaction (zebra, 96%): Close human-animal physical contact/overlap detected across 3 frames (Person #21 interacting aggressively with zebra #20; behavioral indicator requiring verification)."
+ALERTS,anomaly_generic,warning,"[INC-20261216-133517-8432BB] physical_harm_interaction (zebra, 93%): Close human-animal physical contact/overlap detected across 2 frames (Person #21 interacting aggressively with zebra #20; behavioral indicator requiring verification)."
+ALERTS,anomaly_generic,critical,"[INC-20261216-132332-E33071] suspected_animal_attack (zebra, 96%): Close human-animal physical contact/overlap detected across 5 frames (Person #4 interacting aggressively with zebra #5; behavioral indicator requiring verification)."
+ALERTS,anomaly_generic,critical,"[INC-20261216-132332-2B2F66] person_approaching_or_chasing (zebra, 83%): Person #4 consistently closing distance toward zebra #5 over 3 frames while animal flees."

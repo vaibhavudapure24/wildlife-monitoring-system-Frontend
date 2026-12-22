@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>drone_camera</name>
+  <version>1.0.0</version>
+  <description>High-performance C++ ROS 2 camera streaming node (USB/CSI/RTSP + image_transport + snapshot).</description>
+  <maintainer email="vaibhav@example.com">Vaibhav</maintainer>
+  <license>MIT</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>rclcpp</depend>
+  <depend>sensor_msgs</depend>
+  <depend>std_srvs</depend>
+  <depend>cv_bridge</depend>
+  <depend>image_transport</depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

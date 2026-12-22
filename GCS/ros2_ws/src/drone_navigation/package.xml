@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>drone_navigation</name>
+  <version>1.0.0</version>
+  <description>GeographicLib WGS84-to-ENU frame converter and TF2 broadcaster for UAV navigation.</description>
+  <maintainer email="vaibhav@example.com">Vaibhav</maintainer>
+  <license>MIT</license>
+
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>tf2_ros</exec_depend>
+  <exec_depend>python3-geographiclib</exec_depend>
+  <exec_depend>wildlife_gcs_msgs</exec_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>

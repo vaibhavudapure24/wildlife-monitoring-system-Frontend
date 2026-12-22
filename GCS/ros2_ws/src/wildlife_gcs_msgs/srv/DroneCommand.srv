@@ -1,0 +1,9 @@
+string command              # ARM | DISARM | TAKEOFF | LAND | RTL | HOLD | SET_MODE | MISSION_START | MISSION_PAUSE | MISSION_CANCEL
+bool confirmed
+float32 altitude_m
+string flight_mode
+bool allow_simulation
+---
+bool accepted
+string execution_mode       # SIMULATION | HARDWARE | BLOCKED
+string message

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   Camera,
@@ -17,6 +17,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useAppStore } from '@/store/useAppStore';
+import { BrowserWebcamFeed, type WebcamDetection } from '@/components/live/BrowserWebcamFeed';
 
 interface FrameResponse {
   available: boolean;
@@ -43,9 +44,9 @@ interface FrameResponse {
 
 export function LiveMonitoringPage() {
   const { apiUrl, pushToast } = useAppStore();
-  const [sourceType, setSourceType] = useState('usb');
-  const [sourceUri, setSourceUri] = useState('0');
-  const [selectedCameraId, setSelectedCameraId] = useState<string>('usb_0');
+  const [sourceType, setSourceType] = useState('browser_webcam');
+  const [sourceUri, setSourceUri] = useState('');
+  const [selectedCameraId, setSelectedCameraId] = useState<string>('browser_webcam');
   const [confidence, setConfidence] = useState(0.35);
   const [speciesFilter, setSpeciesFilter] = useState('all');
   const [paused, setPaused] = useState(false);
@@ -54,9 +55,23 @@ export function LiveMonitoringPage() {
   const [wsEvents, setWsEvents] = useState<string[]>([]);
   const [wsFps, setWsFps] = useState<number>(0);
   const [wsLatestDetections, setWsLatestDetections] = useState<FrameResponse['detections']>([]);
+  const [webcamDetections, setWebcamDetections] = useState<WebcamDetection[]>([]);
+  const [webcamFps, setWebcamFps] = useState<number>(0);
   const [mjpegError, setMjpegError] = useState(false);
   const [uploadResult, setUploadResult] = useState<string | null>(null);
   const gridRef = useRef<HTMLDivElement>(null);
+  const webcamSnapGetterRef = useRef<(() => string | null) | null>(null);
+
+  const isBrowserWebcam = sourceType === 'browser_webcam';
+
+  const handleWebcamDetections = useCallback((dets: WebcamDetection[], fpsVal: number) => {
+    setWebcamDetections(dets);
+    setWebcamFps(fpsVal);
+  }, []);
+
+  const handleRegisterSnap = useCallback((fn: (() => string | null) | null) => {
+    webcamSnapGetterRef.current = fn;
+  }, []);
 
   const camerasQuery = useQuery<{ cameras: Array<CameraInfo & { status?: string }> }>({
     queryKey: ['cameras', apiUrl],
@@ -75,7 +90,7 @@ export function LiveMonitoringPage() {
       : activeWorkerCam?.status === 'running'
         ? activeWorkerCam.camera_id
         : '';
-  const useMjpegStream = !paused && Boolean(effectiveCamId) && !mjpegError;
+  const useMjpegStream = !isBrowserWebcam && !paused && Boolean(effectiveCamId) && !mjpegError;
 
   const frameQuery = useQuery<FrameResponse>({
     queryKey: ['live-frame', apiUrl, sourceType, sourceUri, confidence, nightVision, thermal],
@@ -90,8 +105,8 @@ export function LiveMonitoringPage() {
       if (sourceUri.trim()) params.set('source_uri', sourceUri.trim());
       return apiFetch<FrameResponse>(`/live/frame?${params.toString()}`);
     },
-    enabled: !paused && !useMjpegStream,
-    refetchInterval: !paused && !useMjpegStream ? 500 : false,
+    enabled: !isBrowserWebcam && !paused && !useMjpegStream,
+    refetchInterval: !isBrowserWebcam && !paused && !useMjpegStream ? 500 : false,
     retry: false,
   });
 
@@ -130,7 +145,11 @@ export function LiveMonitoringPage() {
     return () => ws?.close();
   }, [apiUrl]);
 
-  const activeDetections = useMjpegStream ? wsLatestDetections : (frameQuery.data?.detections ?? []);
+  const activeDetections = isBrowserWebcam
+    ? webcamDetections
+    : useMjpegStream
+      ? wsLatestDetections
+      : (frameQuery.data?.detections ?? []);
   const filteredDetections = activeDetections.filter(
     (d) => speciesFilter === 'all' || d.species.toLowerCase() === speciesFilter.toLowerCase()
   );
@@ -141,8 +160,8 @@ export function LiveMonitoringPage() {
 
   async function takeSnapshot() {
     try {
-      let b64 = frameQuery.data?.image_base64;
-      if (!b64) {
+      let b64 = isBrowserWebcam ? webcamSnapGetterRef.current?.() ?? undefined : frameQuery.data?.image_base64;
+      if (!b64 && !isBrowserWebcam) {
         const params = new URLSearchParams({
           source_type: sourceType,
           source_uri: sourceUri.trim() || '0',
@@ -247,12 +266,13 @@ export function LiveMonitoringPage() {
               }}
               className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs"
             >
+              <option value="browser_webcam">Browser Webcam (This Device / Hosted)</option>
+              <option value="ip_camera">Mobile / Wi-Fi IP Camera Link</option>
+              <option value="rtsp">RTSP Stream Link</option>
+              <option value="drone">Drone Stream</option>
+              <option value="usb">Server USB Camera (Device 0)</option>
               <option value="image_folder">Sample Image Folder</option>
               <option value="video_file">Sample Video File</option>
-              <option value="usb">USB Camera (Device 0)</option>
-              <option value="rtsp">RTSP Stream</option>
-              <option value="ip_camera">IP Camera</option>
-              <option value="drone">Drone Stream</option>
             </select>
           </div>
 
@@ -261,8 +281,15 @@ export function LiveMonitoringPage() {
             <input
               value={sourceUri}
               onChange={(e) => setSourceUri(e.target.value)}
-              placeholder="0 or rtsp://..."
-              className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-mono-tech"
+              disabled={isBrowserWebcam}
+              placeholder={
+                isBrowserWebcam
+                  ? 'Uses browser camera permission'
+                  : sourceType === 'ip_camera'
+                    ? 'http://192.168.1.5:8080/video'
+                    : '0 or rtsp://...'
+              }
+              className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-mono-tech disabled:opacity-60"
             />
           </div>
 
@@ -333,15 +360,35 @@ export function LiveMonitoringPage() {
                 {filteredDetections.length} detection(s) shown
               </CardDescription>
             </div>
-            <Badge>{useMjpegStream ? `${wsFps || 24} FPS (MJPEG)` : `${frameQuery.data?.fps ?? 0} FPS`}</Badge>
+            <Badge>
+              {isBrowserWebcam
+                ? `${webcamFps || 0} FPS (Browser)`
+                : useMjpegStream
+                  ? `${wsFps || 24} FPS (MJPEG)`
+                  : `${frameQuery.data?.fps ?? 0} FPS`}
+            </Badge>
           </CardHeader>
           <CardContent className="space-y-3">
-            {frameQuery.data?.detection_error && (
+            {(sourceType === 'ip_camera' || sourceType === 'rtsp') && (
+              <div className="rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-2 text-xs text-sky-200">
+                <strong>Mobile / Wi-Fi Camera:</strong> Paste your stream link above (e.g., Android <em>IP Webcam</em> app <code>http://&lt;phone-ip&gt;:8080/video</code> or <code>rtsp://...</code>). For direct mobile streaming on the hosted site without Wi-Fi port forwarding, open this page on your phone and pick <strong>Browser Webcam → Flip (Back)</strong>.
+              </div>
+            )}
+            {!isBrowserWebcam && frameQuery.data?.detection_error && (
               <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300 font-mono-tech">
                 YOLO inference notice: {frameQuery.data.detection_error}
               </div>
             )}
-            {useMjpegStream ? (
+            {isBrowserWebcam ? (
+              <BrowserWebcamFeed
+                confidence={confidence}
+                paused={paused}
+                nightVision={nightVision}
+                speciesFilter={speciesFilter}
+                onDetections={handleWebcamDetections}
+                onRegisterSnapshotGetter={handleRegisterSnap}
+              />
+            ) : useMjpegStream ? (
               <img
                 src={resolveAuthorizedUrl(`/live?camera_id=${encodeURIComponent(effectiveCamId)}&conf=${confidence}&night_vision=${nightVision}&thermal=${thermal}`)}
                 alt="Live MJPEG camera stream"

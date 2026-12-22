@@ -45,7 +45,15 @@ class OneClassSVMDetector:
 
     def load(self, path: str) -> bool:
         if os.path.exists(path):
-            self.model = joblib.load(path)
-            self.is_fitted = True
-            return True
+            try:
+                self.model = joblib.load(path)
+                self.is_fitted = True
+                return True
+            except Exception as exc:
+                logger.warning(
+                    f"Could not load OneClassSVM weights at '{path}' (likely scikit-learn version mismatch): {exc}. "
+                    "Continuing with untrained fallback baseline."
+                )
+                self.is_fitted = False
+                return False
         return False

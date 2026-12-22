@@ -1,0 +1,9 @@
+Section,Key,Value,Details
+SPECIES_CENSUS,elephant,3,Total unique animals detected
+SPECIES_CENSUS,lion,1,Total unique animals detected
+SPECIES_CENSUS,zebra,1,Total unique animals detected
+HEALTH_SUMMARY,avg_activity,0.68,Aggregate kinematic health index
+HEALTH_SUMMARY,avg_stress,0.11,Aggregate kinematic health index
+HEALTH_SUMMARY,total_distance_m,4250.0,Aggregate kinematic health index
+ALERTS,anomaly_generic,warning,Pytest fence boundary alert
+ALERTS,fence_escape,critical,Test fence breach alert

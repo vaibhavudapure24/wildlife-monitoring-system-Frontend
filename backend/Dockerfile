@@ -5,6 +5,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app \
     MPLCONFIGDIR=/tmp/matplotlib \
+    YOLO_CONFIG_DIR=/tmp/Ultralytics \
     PIP_NO_CACHE_DIR=1
 
 # OpenCV, PostgreSQL, and curl runtime libraries
@@ -37,4 +38,4 @@ EXPOSE 10000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=25s --retries=3 \
   CMD curl -fsS "http://localhost:${PORT:-10000}/health" || exit 1
 
-CMD ["sh", "-c", "alembic upgrade head || true; exec uvicorn main:app --host 0.0.0.0 --port ${PORT:-10000}"]
+CMD ["sh", "-c", "alembic upgrade head || python -c 'from database.database import init_db; init_db()'; exec uvicorn main:app --host 0.0.0.0 --port ${PORT:-10000}"]

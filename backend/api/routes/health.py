@@ -28,6 +28,19 @@ def _safe_device_info() -> dict:
         return {"cuda_available": False, "current_device_name": "CPU (ML unloaded)", "note": str(exc)}
 
 
+@router.get("/")
+@router.head("/")
+def root_info():
+    """Root service endpoint so platform probes (`HEAD /`, `GET /`) return 200 OK."""
+    return {
+        "service": "AI Wildlife Monitoring, Drone BMS, GCS & Threat Protection API",
+        "status": "running",
+        "version": "2.0.0",
+        "health": "/health",
+        "docs": "/docs",
+    }
+
+
 @router.get("/health")
 @router.get("/api/health")
 def get_system_health(db: Session = Depends(get_db)):

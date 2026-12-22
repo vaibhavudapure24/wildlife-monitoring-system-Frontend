@@ -1,0 +1,104 @@
+# ==============================================================================
+# Render Blueprint for COMPLETE System Deployment
+# Hosts:
+#   1. Managed PostgreSQL database (`wildlife-monitoring-db`)
+#   2. FastAPI Backend + YOLO11 + ByteTrack + BMS + GCS + Threat Alerts + DroneAI
+#      (`wildlife-monitoring-backend`, Docker from repo root via Dockerfile.render)
+#   3. React/Vite Static Frontend (`wildlife-monitoring-frontend`)
+#
+# Deploy: Render Dashboard -> New + -> Blueprint -> select this GitHub repo.
+# ==============================================================================
+
+databases:
+  - name: wildlife-monitoring-db
+    databaseName: wildlife_db
+    user: wildlife_user
+    plan: free
+
+services:
+  # ----------------------------------------------------------------------------
+  # 1. Backend API (Docker built from repository root so `GCS/` & RAG docs mount)
+  # ----------------------------------------------------------------------------
+  - type: web
+    name: wildlife-monitoring-backend
+    runtime: docker
+    dockerfilePath: ./Dockerfile.render
+    dockerContext: .
+    plan: starter
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: PORT
+        value: "10000"
+      - key: DETECTION__DEVICE
+        value: cpu
+      - key: DETECTION__MODEL_TYPE
+        value: yolo11
+      - key: DETECTION__MODEL_PATH
+        value: models/yolo11n.pt
+      - key: DISABLE_CAMERA_AUTOSTART
+        value: "true"
+      - key: ALERT_COOLDOWN_SECONDS
+        value: "120"
+      - key: THREAT_COOLDOWN_SECONDS
+        value: "180"
+      - key: THREAT_ALERT_EMAIL
+        value: vaibhavudapure16@gmail.com
+      - key: ALERT_EMAIL_RECIPIENTS
+        value: vaibhavudapure16@gmail.com
+      - key: GEMINI_MODEL
+        value: gemini-flash-lite-latest
+      - key: CORS_ORIGINS
+        value: https://wildlife-monitoring-frontend.onrender.com
+      - key: CORS_ORIGIN_REGEX
+        value: ^https://.*\.onrender\.com$
+      - key: DASHBOARD_PUBLIC_URL
+        value: https://wildlife-monitoring-frontend.onrender.com
+      - key: BACKEND_PUBLIC_URL
+        value: https://wildlife-monitoring-backend.onrender.com
+      - key: DATABASE_URL
+        fromDatabase:
+          name: wildlife-monitoring-db
+          property: connectionString
+      - key: API_SECRET_KEY
+        generateValue: true
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: ADMIN_DEFAULT_PASSWORD
+        generateValue: true
+      # Set these secret keys manually in Render Dashboard after Blueprint creation:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: SMTP_HOST
+        value: smtp.gmail.com
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+
+  # ----------------------------------------------------------------------------
+  # 2. Frontend React + Vite Dashboard (Static Site)
+  # ----------------------------------------------------------------------------
+  - type: web
+    name: wildlife-monitoring-frontend
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm install && npm run build
+    staticPublishPath: ./dist
+    autoDeploy: true
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_URL
+        value: https://wildlife-monitoring-backend.onrender.com
+      - key: VITE_API_KEY
+        fromService:
+          type: web
+          name: wildlife-monitoring-backend
+          envVarKey: API_SECRET_KEY

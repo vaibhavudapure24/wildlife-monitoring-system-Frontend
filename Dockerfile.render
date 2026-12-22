@@ -1,0 +1,54 @@
+# AI Wildlife Monitoring, Drone BMS, GCS, Threat Protection & DroneAI Backend
+# Built from repository root so both `backend/` and `GCS/` (plus RAG docs) are included.
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app/backend:/app \
+    MPLCONFIGDIR=/tmp/matplotlib \
+    PIP_NO_CACHE_DIR=1
+
+# OpenCV, PostgreSQL client, and healthcheck curl runtime libraries
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libgl1 \
+    libglib2.0-0 \
+    libsm6 \
+    libxext6 \
+    libxrender1 \
+    libpq5 \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# Install Python 3.12 CPU-only PyTorch + backend dependencies first for layer caching
+COPY backend/requirements-local.txt /app/backend/requirements-local.txt
+COPY backend/requirements.txt /app/backend/requirements.txt
+RUN pip install --upgrade pip && \
+    pip install numpy==1.26.4 && \
+    pip install --index-url https://download.pytorch.org/whl/cpu torch==2.4.0 torchvision==0.19.0 && \
+    pip install -r /app/backend/requirements-local.txt
+
+# Copy backend, GCS module (optional router + telemetry/BMS/ROS2 contexts), and root README for RAG
+COPY README.md /app/README.md
+COPY backend /app/backend
+COPY GCS /app/GCS
+
+WORKDIR /app/backend
+
+RUN mkdir -p \
+    outputs/annotated \
+    outputs/detections \
+    outputs/evidence/incidents \
+    outputs/rag_docs \
+    outputs/reports \
+    outputs/snapshots \
+    outputs/uploads \
+    logs
+
+EXPOSE 10000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+  CMD curl -fsS "http://localhost:${PORT:-10000}/health" || exit 1
+
+CMD ["sh", "-c", "alembic upgrade head || true; exec uvicorn main:app --host 0.0.0.0 --port ${PORT:-10000}"]

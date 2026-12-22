@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Camera, RefreshCw, ShieldCheck, Video, VideoOff } from 'lucide-react';
+import { Camera, RefreshCw, ShieldAlert, ShieldCheck, Video, VideoOff } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 
 export interface WebcamDetection {
   detection_id?: number;
+  tracking_id?: number;
+  speed_mps?: number;
   species: string;
   confidence: number;
   x1: number;
@@ -14,17 +16,48 @@ export interface WebcamDetection {
   y2: number;
 }
 
+interface SmoothedBox {
+  key: string;
+  species: string;
+  tracking_id?: number;
+  confidence: number;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  tx1: number;
+  ty1: number;
+  tx2: number;
+  ty2: number;
+  srcW: number;
+  srcH: number;
+  lastSeenMs: number;
+}
+
 const PREF_ENABLED_KEY = 'wildlife_browser_cam_enabled';
 const PREF_FACING_KEY = 'wildlife_browser_cam_facing';
 const PREF_DEVICE_KEY = 'wildlife_browser_cam_device';
 
-function boxColor(label: string): string {
+function boxColor(label: string, alertLevel: string): string {
+  if (alertLevel === 'RED') return '#ef4444';
   const l = label.toLowerCase();
-  if (l === 'person') return '#f43f5e';
+  if (l === 'person') return alertLevel === 'YELLOW' ? '#f59e0b' : '#f43f5e';
   if (['elephant', 'tiger', 'lion', 'leopard', 'bear', 'zebra', 'giraffe', 'rhino', 'deer'].includes(l)) {
     return '#10b981';
   }
   return '#38bdf8';
+}
+
+/** Exact pixel rect of `object-contain` video inside its container element (eliminates letterbox offset). */
+function getVideoContentRect(vid: HTMLVideoElement): { x: number; y: number; w: number; h: number } {
+  const cw = vid.clientWidth || 1;
+  const ch = vid.clientHeight || 1;
+  const vw = vid.videoWidth || cw;
+  const vh = vid.videoHeight || ch;
+  const scale = Math.min(cw / vw, ch / vh);
+  const w = vw * scale;
+  const h = vh * scale;
+  return { x: (cw - w) * 0.5, y: (ch - h) * 0.5, w, h };
 }
 
 export interface BrowserWebcamFeedProps {
@@ -49,13 +82,20 @@ export function BrowserWebcamFeed({
   const captureRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const inFlightRef = useRef(false);
+  const lastDbLogMsRef = useRef(0);
   const latestDetectionsRef = useRef<WebcamDetection[]>([]);
+  const smoothedMapRef = useRef<Map<string, SmoothedBox>>(new Map());
+  const alertLevelRef = useRef<'GREEN' | 'YELLOW' | 'RED'>('GREEN');
+  const speciesFilterRef = useRef(speciesFilter);
+  speciesFilterRef.current = speciesFilter;
 
   const [permState, setPermState] = useState<'unknown' | 'prompt' | 'granted' | 'denied'>('unknown');
   const [active, setActive] = useState(false);
   const [starting, setStarting] = useState(false);
   const [detectEnabled, setDetectEnabled] = useState(true);
+  const [fastMode, setFastMode] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [netState, setNetState] = useState<'LIVE' | 'SYNCING' | 'SLOW'>('SYNCING');
   const [facingMode, setFacingMode] = useState<'user' | 'environment'>(
     () => (localStorage.getItem(PREF_FACING_KEY) as 'user' | 'environment') || 'user'
   );
@@ -64,8 +104,13 @@ export function BrowserWebcamFeed({
     () => localStorage.getItem(PREF_DEVICE_KEY) || ''
   );
   const [latencyMs, setLatencyMs] = useState(0);
+  const [inferenceMs, setInferenceMs] = useState(0);
   const [fps, setFps] = useState(0);
   const [lastCount, setLastCount] = useState(0);
+  const [threatLevel, setThreatLevel] = useState<'GREEN' | 'YELLOW' | 'RED'>('GREEN');
+  const [threatType, setThreatType] = useState<string | null>(null);
+
+  alertLevelRef.current = threatLevel;
 
   const stopStream = useCallback((clearPreference = false) => {
     if (streamRef.current) {
@@ -75,15 +120,15 @@ export function BrowserWebcamFeed({
     if (videoRef.current) {
       videoRef.current.srcObject = null;
     }
+    smoothedMapRef.current.clear();
+    latestDetectionsRef.current = [];
     const ov = overlayRef.current;
-    if (ov) {
-      const ctx = ov.getContext('2d');
-      ctx?.clearRect(0, 0, ov.width, ov.height);
-    }
+    ov?.getContext('2d')?.clearRect(0, 0, ov.width, ov.height);
     setActive(false);
     setFps(0);
     setLastCount(0);
-    latestDetectionsRef.current = [];
+    setThreatLevel('GREEN');
+    setThreatType(null);
     if (clearPreference) {
       localStorage.setItem(PREF_ENABLED_KEY, '0');
     }
@@ -93,8 +138,7 @@ export function BrowserWebcamFeed({
     if (!navigator.mediaDevices?.enumerateDevices) return;
     try {
       const list = await navigator.mediaDevices.enumerateDevices();
-      const vids = list.filter((d) => d.kind === 'videoinput');
-      setDevices(vids);
+      setDevices(list.filter((d) => d.kind === 'videoinput'));
     } catch {
       // ignore
     }
@@ -125,7 +169,6 @@ export function BrowserWebcamFeed({
         try {
           stream = await navigator.mediaDevices.getUserMedia({ video: videoConstraints, audio: false });
         } catch {
-          // Fallback to any available video camera if saved device/facing constraint fails
           stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
         }
 
@@ -175,7 +218,6 @@ export function BrowserWebcamFeed({
             return;
           }
         } else if (wantEnabled) {
-          // Firefox fallback: check whether enumerateDevices already reveals device labels (permission previously remembered)
           const list = await navigator.mediaDevices?.enumerateDevices?.();
           if (!cancelled && list?.some((d) => d.kind === 'videoinput' && d.label)) {
             setPermState('granted');
@@ -185,7 +227,6 @@ export function BrowserWebcamFeed({
           setPermState('prompt');
         }
       } catch {
-        // Permissions API unsupported for 'camera'
         if (!cancelled) setPermState('prompt');
       }
     };
@@ -198,50 +239,80 @@ export function BrowserWebcamFeed({
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Draw detection boxes onto overlay canvas synchronized with displayed video dimensions
-  const drawOverlay = useCallback(
-    (detections: WebcamDetection[], srcW: number, srcH: number) => {
+  // Optimistic 60fps requestAnimationFrame overlay renderer with EMA box smoothing + exact letterbox mapping
+  useEffect(() => {
+    if (!active) return;
+    let rafId = 0;
+    const FADE_MS = 1400;
+
+    const drawLoop = () => {
       const ov = overlayRef.current;
       const vid = videoRef.current;
-      if (!ov || !vid) return;
-      const dispW = vid.clientWidth || srcW;
-      const dispH = vid.clientHeight || srcH;
-      if (ov.width !== dispW || ov.height !== dispH) {
-        ov.width = dispW;
-        ov.height = dispH;
+      if (ov && vid) {
+        const cw = vid.clientWidth || 1;
+        const ch = vid.clientHeight || 1;
+        if (ov.width !== cw || ov.height !== ch) {
+          ov.width = cw;
+          ov.height = ch;
+        }
+        const ctx = ov.getContext('2d');
+        if (ctx) {
+          ctx.clearRect(0, 0, cw, ch);
+          if (detectEnabled) {
+            const rect = getVideoContentRect(vid);
+            const now = performance.now();
+            const map = smoothedMapRef.current;
+            const filter = speciesFilterRef.current.toLowerCase();
+
+            ctx.font = 'bold 12px monospace';
+            for (const [key, b] of Array.from(map.entries())) {
+              const age = now - b.lastSeenMs;
+              if (age > FADE_MS) {
+                map.delete(key);
+                continue;
+              }
+              if (filter !== 'all' && b.species.toLowerCase() !== filter) continue;
+
+              // Optimistic lerp smoothing toward latest target bbox
+              const alpha = 0.28;
+              b.x1 += (b.tx1 - b.x1) * alpha;
+              b.y1 += (b.ty1 - b.y1) * alpha;
+              b.x2 += (b.tx2 - b.x2) * alpha;
+              b.y2 += (b.ty2 - b.y2) * alpha;
+
+              const sx = rect.w / Math.max(1, b.srcW);
+              const sy = rect.h / Math.max(1, b.srcH);
+              const x = rect.x + b.x1 * sx;
+              const y = rect.y + b.y1 * sy;
+              const w = (b.x2 - b.x1) * sx;
+              const h = (b.y2 - b.y1) * sy;
+
+              const fade = age < 600 ? 1.0 : Math.max(0.15, 1 - (age - 600) / (FADE_MS - 600));
+              const col = boxColor(b.species, alertLevelRef.current);
+              ctx.globalAlpha = fade;
+              ctx.strokeStyle = col;
+              ctx.lineWidth = alertLevelRef.current === 'RED' ? 3 : 2;
+              ctx.strokeRect(x, y, w, h);
+
+              const idTag = b.tracking_id !== undefined ? ` #${b.tracking_id}` : '';
+              const label = `${b.species}${idTag} ${(b.confidence * 100).toFixed(0)}%`;
+              const tw = ctx.measureText(label).width + 10;
+              const ly = Math.max(rect.y, y - 20);
+              ctx.fillStyle = col;
+              ctx.fillRect(x, ly, tw, 20);
+              ctx.fillStyle = '#0f172a';
+              ctx.fillText(label, x + 5, ly + 14);
+              ctx.globalAlpha = 1.0;
+            }
+          }
+        }
       }
-      const ctx = ov.getContext('2d');
-      if (!ctx) return;
-      ctx.clearRect(0, 0, dispW, dispH);
+      rafId = window.requestAnimationFrame(drawLoop);
+    };
 
-      const scaleX = dispW / Math.max(1, srcW);
-      const scaleY = dispH / Math.max(1, srcH);
-
-      const visible = detections.filter(
-        (d) => speciesFilter === 'all' || d.species.toLowerCase() === speciesFilter.toLowerCase()
-      );
-      ctx.font = 'bold 12px monospace';
-      for (const d of visible) {
-        const x = d.x1 * scaleX;
-        const y = d.y1 * scaleY;
-        const w = (d.x2 - d.x1) * scaleX;
-        const h = (d.y2 - d.y1) * scaleY;
-        const col = boxColor(d.species);
-        ctx.strokeStyle = col;
-        ctx.lineWidth = 2;
-        ctx.strokeRect(x, y, w, h);
-
-        const label = `${d.species} ${(d.confidence * 100).toFixed(0)}%`;
-        const tw = ctx.measureText(label).width + 10;
-        const ly = Math.max(0, y - 20);
-        ctx.fillStyle = col;
-        ctx.fillRect(x, ly, tw, 20);
-        ctx.fillStyle = '#0f172a';
-        ctx.fillText(label, x + 5, ly + 14);
-      }
-    },
-    [speciesFilter]
-  );
+    rafId = window.requestAnimationFrame(drawLoop);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [active, detectEnabled]);
 
   // Register composited snapshot helper for parent Snapshot button
   useEffect(() => {
@@ -254,32 +325,38 @@ export function BrowserWebcamFeed({
       const ctx = c.getContext('2d');
       if (!ctx) return null;
       ctx.drawImage(vid, 0, 0, c.width, c.height);
-      const dets = latestDetectionsRef.current;
+
       ctx.font = 'bold 14px monospace';
-      for (const d of dets) {
-        const col = boxColor(d.species);
+      for (const b of smoothedMapRef.current.values()) {
+        const sx = c.width / Math.max(1, b.srcW);
+        const sy = c.height / Math.max(1, b.srcH);
+        const x = b.tx1 * sx;
+        const y = b.ty1 * sy;
+        const w = (b.tx2 - b.tx1) * sx;
+        const h = (b.ty2 - b.ty1) * sy;
+        const col = boxColor(b.species, alertLevelRef.current);
         ctx.strokeStyle = col;
         ctx.lineWidth = 3;
-        ctx.strokeRect(d.x1, d.y1, d.x2 - d.x1, d.y2 - d.y1);
-        const label = `${d.species} ${(d.confidence * 100).toFixed(0)}%`;
+        ctx.strokeRect(x, y, w, h);
+        const idTag = b.tracking_id !== undefined ? ` #${b.tracking_id}` : '';
+        const label = `${b.species}${idTag} ${(b.confidence * 100).toFixed(0)}%`;
         const tw = ctx.measureText(label).width + 10;
-        const ly = Math.max(0, d.y1 - 22);
+        const ly = Math.max(0, y - 22);
         ctx.fillStyle = col;
-        ctx.fillRect(d.x1, ly, tw, 22);
+        ctx.fillRect(x, ly, tw, 22);
         ctx.fillStyle = '#0f172a';
-        ctx.fillText(label, d.x1 + 5, ly + 15);
+        ctx.fillText(label, x + 5, ly + 15);
       }
       return c.toDataURL('image/jpeg', 0.9);
     });
     return () => onRegisterSnapshotGetter(null);
   }, [active, onRegisterSnapshotGetter]);
 
-  // Non-overlapping frame capture -> POST /detect?return_image=false loop
+  // Adaptive non-overlapping live detection -> ByteTrack -> threat analysis loop
   useEffect(() => {
     if (!active || paused || !detectEnabled) {
       if (active && !detectEnabled) {
-        const ov = overlayRef.current;
-        ov?.getContext('2d')?.clearRect(0, 0, ov.width, ov.height);
+        smoothedMapRef.current.clear();
         onDetections([], 0, 0);
       }
       return;
@@ -287,18 +364,21 @@ export function BrowserWebcamFeed({
 
     let cancelled = false;
     let timerId: number | undefined;
+    let controller: AbortController | null = null;
 
     const runTick = async () => {
       if (cancelled) return;
       const vid = videoRef.current;
       const cap = captureRef.current;
       if (!vid || !cap || vid.readyState < 2 || !vid.videoWidth || inFlightRef.current) {
-        timerId = window.setTimeout(() => void runTick(), 250);
+        timerId = window.setTimeout(() => void runTick(), 150);
         return;
       }
 
       inFlightRef.current = true;
-      const targetW = Math.min(640, vid.videoWidth);
+      const maxW = fastMode ? 480 : 640;
+      const jpegQ = fastMode ? 0.65 : 0.78;
+      const targetW = Math.min(maxW, vid.videoWidth);
       const targetH = Math.round((vid.videoHeight / vid.videoWidth) * targetW);
       cap.width = targetW;
       cap.height = targetH;
@@ -310,49 +390,114 @@ export function BrowserWebcamFeed({
       ctx.drawImage(vid, 0, 0, targetW, targetH);
 
       const t0 = performance.now();
+      let nextDelayMs = 200;
       try {
         const blob = await new Promise<Blob | null>((resolve) =>
-          cap.toBlob((b) => resolve(b), 'image/jpeg', 0.72)
+          cap.toBlob((b) => resolve(b), 'image/jpeg', jpegQ)
         );
         if (!blob || cancelled) return;
 
+        // Throttle DB persistence to every 3s while keeping tracking + threat checks on EVERY frame
+        const shouldLogDb = t0 - lastDbLogMsRef.current > 3000;
         const fd = new FormData();
         fd.append('file', blob, 'webcam_frame.jpg');
         fd.append('confidence_threshold', String(confidence));
         fd.append('camera_id', 'browser_webcam');
 
-        const res = await apiFetch<{
+        controller = new AbortController();
+        const timeoutId = window.setTimeout(() => controller?.abort(), 8000);
+        let res: {
           count: number;
           detections: WebcamDetection[];
-          latency_ms?: number;
-        }>('/detect?return_image=false', { method: 'POST', body: fd });
+          inference_ms?: number;
+          alert_level?: 'GREEN' | 'YELLOW' | 'RED';
+          threat_type?: string | null;
+        };
+        try {
+          res = await apiFetch(
+            `/detect?return_image=false&track=true&analyze_threats=true&log_db=${shouldLogDb ? 'true' : 'false'}`,
+            { method: 'POST', body: fd, signal: controller.signal }
+          );
+        } finally {
+          window.clearTimeout(timeoutId);
+        }
 
         if (cancelled) return;
         const dets = Array.isArray(res.detections) ? res.detections : [];
-        const elapsed = Math.max(1, Math.round(performance.now() - t0));
+        if (shouldLogDb && dets.length > 0) lastDbLogMsRef.current = t0;
+
+        const now = performance.now();
+        const elapsed = Math.max(1, Math.round(now - t0));
         const estFps = Number((1000 / Math.max(elapsed, 1)).toFixed(1));
-        latestDetectionsRef.current = dets;
         setLatencyMs(elapsed);
+        setInferenceMs(Math.round(res.inference_ms || 0));
         setFps(estFps);
         setLastCount(dets.length);
-        drawOverlay(dets, targetW, targetH);
+        setNetState(elapsed > 1800 ? 'SLOW' : 'LIVE');
+        setThreatLevel(res.alert_level || 'GREEN');
+        setThreatType(res.threat_type || null);
+
+        // Update smoothed tracks map matched by ByteTrack tracking_id (or species+index fallback)
+        const map = smoothedMapRef.current;
+        dets.forEach((d, idx) => {
+          const key = d.tracking_id !== undefined ? `trk_${d.tracking_id}` : `sp_${d.species}_${idx}`;
+          const prev = map.get(key);
+          if (prev) {
+            prev.tx1 = d.x1;
+            prev.ty1 = d.y1;
+            prev.tx2 = d.x2;
+            prev.ty2 = d.y2;
+            prev.srcW = targetW;
+            prev.srcH = targetH;
+            prev.confidence = d.confidence;
+            prev.tracking_id = d.tracking_id;
+            prev.species = d.species;
+            prev.lastSeenMs = now;
+          } else {
+            map.set(key, {
+              key,
+              species: d.species,
+              tracking_id: d.tracking_id,
+              confidence: d.confidence,
+              x1: d.x1,
+              y1: d.y1,
+              x2: d.x2,
+              y2: d.y2,
+              tx1: d.x1,
+              ty1: d.y1,
+              tx2: d.x2,
+              ty2: d.y2,
+              srcW: targetW,
+              srcH: targetH,
+              lastSeenMs: now,
+            });
+          }
+        });
+
+        latestDetectionsRef.current = dets;
         onDetections(dets, estFps, elapsed);
+
+        // Adaptive pacing: fast cadence on quick LAN/local GPU, relaxed on CPU cloud hosts
+        nextDelayMs = elapsed < 350 ? 80 : elapsed < 1000 ? 180 : 300;
       } catch {
-        // Skip transient frame errors silently to keep video smooth
+        setNetState('SLOW');
+        nextDelayMs = 900;
       } finally {
+        controller = null;
         inFlightRef.current = false;
         if (!cancelled) {
-          timerId = window.setTimeout(() => void runTick(), 400);
+          timerId = window.setTimeout(() => void runTick(), nextDelayMs);
         }
       }
     };
 
-    timerId = window.setTimeout(() => void runTick(), 200);
+    timerId = window.setTimeout(() => void runTick(), 150);
     return () => {
       cancelled = true;
+      controller?.abort();
       if (timerId !== undefined) window.clearTimeout(timerId);
     };
-  }, [active, paused, detectEnabled, confidence, drawOverlay, onDetections]);
+  }, [active, paused, detectEnabled, fastMode, confidence, onDetections]);
 
   function handleFlipFacing() {
     const next = facingMode === 'user' ? 'environment' : 'user';
@@ -363,9 +508,16 @@ export function BrowserWebcamFeed({
     if (active) void startCamera({ facing: next, deviceId: '' });
   }
 
+  const borderClass =
+    threatLevel === 'RED'
+      ? 'border-rose-500 ring-2 ring-rose-500/50'
+      : threatLevel === 'YELLOW'
+        ? 'border-amber-500'
+        : 'border-border';
+
   return (
     <div className="space-y-3">
-      <div className="relative w-full aspect-video rounded-lg bg-black border border-border overflow-hidden">
+      <div className={`relative w-full aspect-video rounded-lg bg-black border overflow-hidden transition-colors ${borderClass}`}>
         <video
           ref={videoRef}
           autoPlay
@@ -410,13 +562,30 @@ export function BrowserWebcamFeed({
         )}
 
         {active && (
-          <div className="absolute top-2 left-2 flex flex-wrap items-center gap-1.5">
+          <div className="absolute top-2 left-2 right-2 flex flex-wrap items-center gap-1.5 pointer-events-none">
             <Badge className="bg-emerald-600/90 text-white text-[10px] gap-1">
-              <ShieldCheck className="h-3 w-3" /> LIVE WEBCAM
+              <ShieldCheck className="h-3 w-3" /> {netState}
             </Badge>
-            <Badge variant="outline" className="bg-black/70 text-[10px] font-mono-tech">
-              {detectEnabled ? `YOLO: ${lastCount} det · ${latencyMs}ms · ${fps} FPS` : 'Preview Only'}
+            <Badge variant="outline" className="bg-black/75 text-[10px] font-mono-tech">
+              {detectEnabled
+                ? `${lastCount} det · ${fps} FPS · RTT ${latencyMs}ms (AI ${inferenceMs}ms)`
+                : 'Preview Only'}
             </Badge>
+            {detectEnabled && (
+              <Badge
+                variant={threatLevel === 'RED' ? 'destructive' : 'outline'}
+                className={`ml-auto text-[10px] gap-1 ${
+                  threatLevel === 'YELLOW'
+                    ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                    : threatLevel === 'GREEN'
+                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                      : ''
+                }`}
+              >
+                {threatLevel === 'RED' && <ShieldAlert className="h-3 w-3 animate-pulse" />}
+                {threatLevel === 'GREEN' ? 'THREAT: GREEN' : `${threatLevel}: ${threatType || 'alert'}`}
+              </Badge>
+            )}
           </div>
         )}
       </div>
@@ -441,7 +610,17 @@ export function BrowserWebcamFeed({
           variant={detectEnabled ? 'default' : 'outline'}
           onClick={() => setDetectEnabled((d) => !d)}
         >
-          AI Detection: {detectEnabled ? 'ON' : 'OFF'}
+          AI + Threat: {detectEnabled ? 'ON' : 'OFF'}
+        </Button>
+
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => setFastMode((f) => !f)}
+          title="Fast mode sends 480px JPEGs for lower latency on hosted CPU servers"
+        >
+          {fastMode ? 'Fast 480p' : 'HQ 640p'}
         </Button>
 
         <Button type="button" size="sm" variant="outline" onClick={handleFlipFacing}>

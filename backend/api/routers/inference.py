@@ -11,6 +11,7 @@ Endpoints:
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import time
@@ -58,6 +59,9 @@ async def detect_image(
     heading_deg: float = Query(0.0, ge=0.0, le=360.0),
     gimbal_pitch_deg: float = Query(-45.0, ge=-90.0, le=10.0),
     return_image: bool = Query(True),
+    track: bool = Query(False, description="Run persistent ByteTrack tracking on frame"),
+    analyze_threats: bool = Query(False, description="Run multi-frame wildlife threat detection"),
+    log_db: bool = Query(True, description="Persist detections to DB (disable for high-rate live preview frames)"),
     _principal: Principal = Depends(require_viewer),
     db: Session = Depends(get_db),
 ):
@@ -68,18 +72,98 @@ async def detect_image(
     if not ok:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=msg)
 
-    arr = np.frombuffer(contents, np.uint8)
-    frame = cv2.imdecode(arr, cv2.IMREAD_COLOR)
-    if frame is None:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unable to decode uploaded image.")
-
     eff_cam = camera_id_f or camera_id_q or "api_upload"
     raw_conf = conf or conf_f or confidence_threshold_f or confidence_threshold_q
     eff_conf = float(raw_conf) if raw_conf is not None else pipeline_manager.default_confidence
     eff_conf = max(0.05, min(0.99, eff_conf))
 
-    detections, annotated = pipeline_manager.detect_frame(frame, conf=eff_conf, draw=return_image)
-    img_h, img_w = frame.shape[:2]
+    def _run_sync_pipeline() -> Dict[str, Any]:
+        arr = np.frombuffer(contents, np.uint8)
+        frame = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+        if frame is None:
+            return {"decode_error": True}
+
+        detections, annotated = pipeline_manager.detect_frame(frame, conf=eff_conf, draw=return_image)
+        img_h, img_w = frame.shape[:2]
+        threat_level = "GREEN"
+        threat_type: Optional[str] = None
+        incident_id: Optional[str] = None
+
+        if track or analyze_threats:
+            raw_det_objs = [
+                DetectionResult(
+                    species=d["species"],
+                    confidence=float(d["confidence"]),
+                    x1=float(d["x1"]),
+                    y1=float(d["y1"]),
+                    x2=float(d["x2"]),
+                    y2=float(d["y2"]),
+                    class_id=int(d["class_id"]),
+                )
+                for d in detections
+            ]
+            tracker = pipeline_manager.get_tracker(eff_cam)
+            tracked_objs = tracker.update(raw_det_objs, frame=frame)
+            if track and tracked_objs:
+                # Attach persistent tracking_id & speed_mps by best center proximity per species
+                used = set()
+                for d in detections:
+                    dcx = (float(d["x1"]) + float(d["x2"])) * 0.5
+                    dcy = (float(d["y1"]) + float(d["y2"])) * 0.5
+                    best_t = None
+                    best_dist = 1e9
+                    for t_obj in tracked_objs:
+                        if t_obj.tracking_id in used:
+                            continue
+                        dist = abs(t_obj.current_position[0] - dcx) + abs(t_obj.current_position[1] - dcy)
+                        if dist < best_dist:
+                            best_dist = dist
+                            best_t = t_obj
+                    if best_t is not None and best_dist < 140.0:
+                        used.add(best_t.tracking_id)
+                        d["tracking_id"] = int(best_t.tracking_id)
+                        d["speed_mps"] = round(float(best_t.speed), 3)
+
+            if analyze_threats:
+                try:
+                    from services.threat_service import threat_service
+
+                    gps_pair = (float(uav_lat), float(uav_lon)) if (uav_lat is not None and uav_lon is not None) else None
+                    t_res = threat_service.analyze_frame(
+                        camera_id=eff_cam,
+                        frame=frame,
+                        tracked_objects=tracked_objs,
+                        raw_detections=raw_det_objs,
+                        gps_coords=gps_pair,
+                        broadcast_ws=True,
+                    )
+                    threat_level = str(t_res.get("alert_level") or "GREEN")
+                    if t_res.get("primary") is not None:
+                        threat_type = t_res["primary"].threat_type
+                    if t_res.get("incident") is not None:
+                        incident_id = t_res["incident"].get("incident_id")
+                except Exception:
+                    pass
+
+        return {
+            "decode_error": False,
+            "detections": detections,
+            "annotated": annotated,
+            "img_h": img_h,
+            "img_w": img_w,
+            "alert_level": threat_level,
+            "threat_type": threat_type,
+            "incident_id": incident_id,
+        }
+
+    pipe_out = await asyncio.to_thread(_run_sync_pipeline)
+    if pipe_out.get("decode_error"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unable to decode uploaded image.")
+
+    detections = pipe_out["detections"]
+    annotated = pipe_out["annotated"]
+    img_h = pipe_out["img_h"]
+    img_w = pipe_out["img_w"]
     has_uav_gps = uav_lat is not None and uav_lon is not None
     for d in detections:
         d["camera_id"] = eff_cam
@@ -98,24 +182,26 @@ async def detect_image(
             d["gps_lat"] = geo["target_lat"]
             d["gps_lon"] = geo["target_lon"]
 
-    out_dir = "outputs/detections"
-    os.makedirs(out_dir, exist_ok=True)
-    out_name = f"det_{uuid.uuid4().hex[:8]}_{filename}"
-    out_path = os.path.join(out_dir, out_name)
+    out_path = ""
     if return_image:
+        out_dir = "outputs/detections"
+        os.makedirs(out_dir, exist_ok=True)
+        out_name = f"det_{uuid.uuid4().hex[:8]}_{filename}"
+        out_path = os.path.join(out_dir, out_name)
         cv2.imwrite(out_path, annotated)
 
-    for d in detections:
-        det_gps = (float(d["gps_lat"]), float(d["gps_lon"]), float(uav_alt_m or 0.0)) if has_uav_gps else None
-        crud.log_detection(
-            db=db,
-            species=d["species"],
-            confidence=d["confidence"],
-            bbox=tuple(d["bbox"]),
-            camera_id=eff_cam,
-            gps=det_gps,
-            image_path=out_path if return_image else None,
-        )
+    if log_db:
+        for d in detections:
+            det_gps = (float(d["gps_lat"]), float(d["gps_lon"]), float(uav_alt_m or 0.0)) if has_uav_gps else None
+            crud.log_detection(
+                db=db,
+                species=d["species"],
+                confidence=d["confidence"],
+                bbox=tuple(d["bbox"]),
+                camera_id=eff_cam,
+                gps=det_gps,
+                image_path=out_path if return_image else None,
+            )
 
     await detection_ws_manager.broadcast(
         {
@@ -123,6 +209,8 @@ async def detect_image(
             "camera_id": eff_cam,
             "count": len(detections),
             "detections": detections,
+            "alert_level": pipe_out["alert_level"],
+            "threat_type": pipe_out["threat_type"],
         }
     )
 
@@ -137,6 +225,9 @@ async def detect_image(
         "camera_id": eff_cam,
         "confidence_threshold": eff_conf,
         "inference_ms": latency_ms,
+        "alert_level": pipe_out["alert_level"],
+        "threat_type": pipe_out["threat_type"],
+        "incident_id": pipe_out["incident_id"],
         "model_type": pipeline_manager.active_model_type,
         "model_path": pipeline_manager.active_model_path,
         "detection_mode": "pretrained_coco" if is_coco else "custom_wildlife",
